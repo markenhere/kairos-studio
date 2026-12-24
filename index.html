@@ -74,6 +74,8 @@ textarea{width:calc(100% - 32px);margin:14px 16px;min-height:90px;resize:none}
 .rk{position:absolute;right:6px;bottom:6px;background:linear-gradient(135deg,#ffd45a,#ff9d2e);color:#000;font-weight:800;font-size:11px;border-radius:99px;padding:2px 8px}
 .cmts{margin-top:10px;font-size:14px}.cmts p{margin:0 0 6px;line-height:1.4}.cmts b{font-weight:600}
 .cin{display:flex;gap:8px;margin-top:8px;align-items:center}.cin input{flex:1;min-width:0;padding:10px 14px;border-radius:99px}.cin button{color:#ff7a59;font-weight:600;padding:0 6px}
+.ch{display:flex;align-items:center;gap:10px;padding:8px 16px;position:sticky;top:0;background:#000;z-index:2}
+[data-user]{cursor:pointer}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#fff;color:#000;padding:10px 18px;border-radius:99px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}
 .toast.on{opacity:1}
 </style>
@@ -107,6 +109,7 @@ textarea{width:calc(100% - 32px);margin:14px 16px;min-height:90px;resize:none}
         <button class="cta" id="postbtn">Post artwork</button>
       </section>
       <section class="screen" id="profile"></section>
+      <section class="screen" id="user"></section>
     </main>
     <nav>
       <button data-go="home" class="on" id="n-home"></button>
@@ -139,7 +142,7 @@ for(const k in nav)$('#n-'+k).innerHTML=ic(nav[k][1],24)+'<span>'+nav[k][0]+'</s
 $('#n-plus').innerHTML=ic(P.plus,28);
 
 let me=null,posts=[],prof=null,mode='login',medium='Sketch',loadErr='';
-const openC=new Set();
+const openC=new Set();let myC={fo:0,fg:0},viewing=null,from='home';
 const types=['Sketch','Painting','3D render','Sculpture','Digital'];
 $('#types').innerHTML=types.map((t,i)=>`<button class="pill${i?'':' on'}">${t}</button>`).join('');
 
@@ -183,6 +186,7 @@ async function loadAll(){
   prof={username:un[me.id]||'artist'};
   posts=rows.map(p=>({...p,profiles:{username:un[p.user_id]||'artist'},likes:ld.filter(x=>x.post_id===p.id),comments:cd.filter(x=>x.post_id===p.id).map(x=>({...x,uname:un[x.user_id]||'artist'}))}));
   renderAll();
+  counts(me.id).then(c=>{if(c.fo!==myC.fo||c.fg!==myC.fg){myC=c;renderAll()}});
 }
 async function sendC(id){
   const el=document.querySelector(`[data-ci="${id}"]`),t=el.value.trim();if(!t)return;el.disabled=true;
@@ -215,15 +219,15 @@ $('#postbtn').onclick=async()=>{
 
 /* ---------- Render ---------- */
 const postHTML=p=>{const n=p.profiles?.username||'artist',on=p.likes.some(l=>l.user_id===me.id);
-return `<article class="post" id="p${p.id}"><div class="ph"><div class="ring">${av(n,44)}</div><div class="who"><b>@${esc(n)}</b><div>${ago(p.created_at)}</div></div></div>${p.caption?`<p class="cap">${esc(p.caption)}</p>`:''}<div class="art"><img src="${esc(p.image_url)}" alt="${esc(p.caption||'Artwork')}" loading="lazy"><span class="chip">${esc(p.medium||'Art')}</span></div><div class="acts"><button data-like="${p.id}" class="${on?'liked':''}" aria-label="Like">${ic(P.heart)}<span>${p.likes.length}</span></button><button data-cm="${p.id}" aria-label="Comments">${ic(P.cm)}<span>${p.comments.length}</span></button></div>${openC.has(p.id)?`<div class="cmts">${p.comments.map(c=>`<p><b>@${esc(c.uname)}</b> ${esc(c.body)}</p>`).join('')}<div class="cin"><input type="text" data-ci="${p.id}" placeholder="Add a comment" maxlength="300" aria-label="Add a comment"><button data-cs="${p.id}">Post</button></div></div>`:''}</article>`};
+return `<article class="post" id="p${p.id}"><div class="ph"><div class="ring" data-user="${p.user_id}">${av(n,44)}</div><div class="who" data-user="${p.user_id}"><b>@${esc(n)}</b><div>${ago(p.created_at)}</div></div></div>${p.caption?`<p class="cap">${esc(p.caption)}</p>`:''}<div class="art"><img src="${esc(p.image_url)}" alt="${esc(p.caption||'Artwork')}" loading="lazy"><span class="chip">${esc(p.medium||'Art')}</span></div><div class="acts"><button data-like="${p.id}" class="${on?'liked':''}" aria-label="Like">${ic(P.heart)}<span>${p.likes.length}</span></button><button data-cm="${p.id}" aria-label="Comments">${ic(P.cm)}<span>${p.comments.length}</span></button></div>${openC.has(p.id)?`<div class="cmts">${p.comments.map(c=>`<p><b>@${esc(c.uname)}</b> ${esc(c.body)}</p>`).join('')}<div class="cin"><input type="text" data-ci="${p.id}" placeholder="Add a comment" maxlength="300" aria-label="Add a comment"><button data-cs="${p.id}">Post</button></div></div>`:''}</article>`};
 const EMPTY='<div class="empty">No art here yet.<br>Tap the + button to post the first one.</div>';
 function renderAll(){
   renderStories();
   $('#feed').innerHTML=loadErr?`<div class="empty">Could not load posts:<br>${esc(loadErr)}</div>`:posts.length?posts.map(postHTML).join(''):EMPTY;
   obs.disconnect();document.querySelectorAll('#feed .post').forEach(el=>obs.observe(el));
-  $('#dgrid').innerHTML=posts.length?posts.map(p=>`<div class="art"><img src="${esc(p.image_url)}" alt="" loading="lazy"><div class="ov">@${esc(p.profiles?.username||'artist')}</div></div>`).join(''):EMPTY;
+  $('#dgrid').innerHTML=posts.length?posts.map(p=>`<div class="art"><img src="${esc(p.image_url)}" alt="" loading="lazy"><div class="ov" data-user="${p.user_id}">@${esc(p.profiles?.username||'artist')}</div></div>`).join(''):EMPTY;
   const mine=posts.filter(p=>p.user_id===me.id),n=prof?.username||'artist';
-  $('#profile').innerHTML=`<div class="prof"><div class="ring" style="display:inline-block">${av(n,84)}</div><div style="font-weight:600;font-size:19px;margin-top:8px">@${esc(n)}</div><div style="color:var(--muted);font-size:13px">${esc(me.email)}</div><div class="stat"><div><b>${mine.length}</b>Works</div><div><b>${mine.reduce((a,p)=>a+p.likes.length,0)}</b>Likes</div></div><button class="out" id="out">Log out</button></div><div class="pg">${mine.map(p=>`<img src="${esc(p.image_url)}" alt="" loading="lazy">`).join('')}</div>`;
+  $('#profile').innerHTML=`<div class="prof"><div class="ring" style="display:inline-block">${av(n,84)}</div><div style="font-weight:600;font-size:19px;margin-top:8px">@${esc(n)}</div><div style="color:var(--muted);font-size:13px">${esc(me.email)}</div><div class="stat"><div><b>${mine.length}</b>Works</div><div><b>${mine.reduce((a,p)=>a+p.likes.length,0)}</b>Likes</div><div><b>${myC.fo}</b>Followers</div><div><b>${myC.fg}</b>Following</div></div><button class="out" id="out">Log out</button></div><div class="pg">${mine.map(p=>`<img src="${esc(p.image_url)}" alt="" loading="lazy">`).join('')}</div>`;
 }
 
 /* ---------- Art of the week + views ---------- */
@@ -240,6 +244,35 @@ const obs=new IntersectionObserver(es=>es.forEach(e=>{
   const p=posts.find(x=>x.id===id);if(p&&p.user_id!==me.id){p.views=(p.views||0)+1;sb.rpc('increment_view',{pid:id})}
 }),{root:$('main'),threshold:.6});
 
+/* ---------- Follow & other profiles ---------- */
+async function counts(id){
+  const q=(col,v)=>sb.from('follows').select('*',{count:'exact',head:true}).eq(col,v);
+  const [a,b]=await Promise.all([q('following_id',id),q('follower_id',id)]);
+  return {fo:a.count||0,fg:b.count||0};
+}
+async function openUser(id){
+  if(id===me.id){go('profile');return}
+  from=document.querySelector('.screen.on').id;if(from==='user')from='home';
+  go('user');$('#user').innerHTML='<div class="empty">Loading...</div>';
+  const [pr,ps,c,f]=await Promise.all([
+    sb.from('profiles').select('username,bio').eq('id',id).single(),
+    sb.from('posts').select('id,image_url').eq('user_id',id).order('created_at',{ascending:false}),
+    counts(id),
+    sb.from('follows').select('follower_id').match({follower_id:me.id,following_id:id}).maybeSingle()]);
+  viewing={id,name:pr.data?.username||'artist',bio:pr.data?.bio,posts:ps.data||[],c,fol:!!f.data};
+  renderUser();
+}
+function renderUser(){
+  const v=viewing;if(!v)return;
+  $('#user').innerHTML=`<div class="ch"><button id="uback" aria-label="Back">${ic('<path d="M15 5l-7 7 7 7"/>',24)}</button><b style="font-weight:600">@${esc(v.name)}</b></div><div class="prof"><div class="ring" style="display:inline-block">${av(v.name,84)}</div><div style="font-weight:600;font-size:19px;margin-top:8px">@${esc(v.name)}</div>${v.bio?`<div style="font-size:14px;margin-top:6px">${esc(v.bio)}</div>`:''}<div class="stat"><div><b>${v.posts.length}</b>Works</div><div><b>${v.c.fo}</b>Followers</div><div><b>${v.c.fg}</b>Following</div></div><button class="cta" id="fbtn" style="width:auto;display:inline-block;padding:10px 34px;${v.fol?'background:var(--card);border:1px solid var(--line)':''}">${v.fol?'Following':'Follow'}</button></div><div class="pg">${v.posts.map(p=>`<img src="${esc(p.image_url)}" alt="" loading="lazy">`).join('')}</div>`;
+}
+async function toggleFollow(){
+  const v=viewing,b=$('#fbtn');b.disabled=true;
+  const r=v.fol?await sb.from('follows').delete().match({follower_id:me.id,following_id:v.id}):await sb.from('follows').insert({follower_id:me.id,following_id:v.id});
+  if(r.error){toast(r.error.message);b.disabled=false;return}
+  v.fol=!v.fol;v.c.fo+=v.fol?1:-1;myC.fg+=v.fol?1:-1;renderUser();renderAll();
+}
+
 /* ---------- Navigation & events ---------- */
 const go=s=>{document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===s));document.querySelectorAll('nav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===s&&!b.classList.contains('plus')));$('main').scrollTop=0};
 $('#n-chat').onclick=()=>toast('Chat is coming soon');
@@ -248,6 +281,9 @@ document.addEventListener('click',e=>{
   const l=e.target.closest('[data-like]');if(l)like(+l.dataset.like);
   const cm=e.target.closest('[data-cm]');if(cm){const i=+cm.dataset.cm;openC.has(i)?openC.delete(i):openC.add(i);renderAll()}
   const cs=e.target.closest('[data-cs]');if(cs)sendC(+cs.dataset.cs);
+  const us=e.target.closest('[data-user]');if(us)openUser(us.dataset.user);
+  if(e.target.closest('#uback'))go(from);
+  if(e.target.closest('#fbtn'))toggleFollow();
   const j=e.target.closest('[data-jump]');if(j){go('home');document.getElementById('p'+j.dataset.jump)?.scrollIntoView({behavior:'smooth',block:'start'})}
   const p=e.target.closest('#types .pill');if(p){medium=p.textContent;document.querySelectorAll('#types .pill').forEach(x=>x.classList.toggle('on',x===p))}
   if(e.target.closest('#out'))sb.auth.signOut();
